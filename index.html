@@ -1,0 +1,1185 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<script>if("serviceWorker"in navigator&&location.protocol==="https:")addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){})})</script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14101C">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Mafia">
+<meta name="description" content="Mafia (مافيا) party game: secret roles on everyone&#39;s phone, the phones run the night and the vote. 5 to 15 players. Free, no sign-up.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Ccircle cx=%2732%27 cy=%2732%27 r=%2728%27 fill=%27%231F1830%27/%3E%3Cpath d=%27M14 30h36l-4-10H18z%27 fill=%27%23E8B04A%27/%3E%3Crect x=%2710%27 y=%2729%27 width=%2744%27 height=%275%27 rx=%272%27 fill=%27%23E8B04A%27/%3E%3Ccircle cx=%2725%27 cy=%2742%27 r=%274%27 fill=%27%23E8B04A%27/%3E%3Ccircle cx=%2739%27 cy=%2742%27 r=%274%27 fill=%27%23E8B04A%27/%3E%3C/svg%3E">
+<title>Mafia · Game Night</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@600;700;800&family=Manrope:wght@500;600;700;800&display=swap" media="print" onload="this.media='all'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@600;700;800&family=Manrope:wght@500;600;700;800&display=swap"></noscript>
+<script>/* connection tools load in the background, so the page shows at once; room actions wait for NET */window.NET=Promise.all(['vendor/peerjs-1.5.4.min.js','vendor/mqtt-5.10.1.min.js'].map(function(s){return new Promise(function(r){var e=document.createElement('script');e.src=s;e.async=false;e.onload=e.onerror=function(){r()};document.head.appendChild(e)})})).then(function(){window.NET_DONE=1});</script>
+<script>/* Game Night mode: only on night links */if(/[?&]night=/.test(location.search))document.write('<script src="/night.js"><\/script>')</script>
+<style>
+/* Layout: a quiz-show stage. The question big in the middle, a countdown ring, your number pad underneath; the reveal draws everyone's guess on a line with the real answer. */
+:root {
+  --bg: #0D1A33;
+  --bg-2: #081022;
+  --bg-glow: #1B3566;
+  --panel: #12244A;
+  --shade: rgba(0, 0, 0, .24);
+  --ink: #F2F5FC;
+  --muted: #A3B1D1;
+  --line: rgba(242, 245, 252, .14);
+  --accent: #FF9F1C;
+  --accent-soft: rgba(255, 159, 28, .3);
+  --on-accent: #2B1600;
+  --mint: #5EE0B5;
+  --pink: #FF5E7E;
+  --danger: #FF8A9A;
+  --shadow: rgba(0, 0, 0, .5);
+  --backdrop: rgba(4, 9, 20, .78);
+  --f-display: 'Rubik', 'Trebuchet MS', system-ui, sans-serif;
+  --f-body: 'Manrope', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; }
+body {
+  margin: 0;
+  background-color: var(--bg);
+  background-image: radial-gradient(ellipse at 50% 30%, var(--bg-glow), var(--bg) 60%, var(--bg-2));
+  color: var(--ink);
+  font-family: var(--f-body);
+  font-size: 15px;
+  line-height: 1.4;
+  padding-left: max(14px, env(safe-area-inset-left, 0px));
+  padding-right: max(14px, env(safe-area-inset-right, 0px));
+  overflow-x: hidden;
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+}
+button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }
+button:focus-visible, select:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+a { color: var(--accent); }
+h1, h2, h3 { font-family: var(--f-display); margin: 0; line-height: 1.1; font-weight: 800; text-wrap: balance; }
+
+.screen { min-height: 100%; display: grid; place-items: center; padding-block: max(20px, env(safe-area-inset-top, 0px)) max(20px, env(safe-area-inset-bottom, 0px)); }
+.panel { width: min(100%, 460px); display: flex; flex-direction: column; gap: 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 22px; padding: 24px 20px; box-shadow: 0 20px 50px var(--shadow); }
+.logo { font-size: 34px; display: flex; align-items: center; gap: 12px; }
+.logo svg { width: 42px; height: 42px; flex: none; }
+.tagline { margin: 6px 0 0; color: var(--muted); }
+.block { display: flex; flex-direction: column; gap: 10px; padding-top: 14px; border-top: 1px solid var(--line); }
+.block h3 { font-size: 17px; font-weight: 700; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.row > * { min-width: 0; }
+.grow { flex: 1; }
+.input { font: inherit; font-size: 16px; min-height: 46px; padding: 11px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg-2); color: var(--ink); width: 100%; }
+.code-input { text-transform: uppercase; letter-spacing: .3em; font-weight: 800; }
+.msg { min-height: 20px; font-weight: 700; font-size: 13.5px; color: var(--muted); }
+.msg.err { color: var(--danger); }
+.note { font-size: 13px; color: var(--muted); margin: 0; }
+.eyebrow { font-size: 11px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin: 0; }
+.room-code { font-family: var(--f-display); font-weight: 800; font-size: 48px; letter-spacing: .16em; color: var(--accent); line-height: 1; }
+.share { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; }
+.share code { background: var(--bg-2); border: 1px solid var(--line); padding: 6px 9px; border-radius: 8px; word-break: break-all; flex: 1; min-width: 0; font-family: var(--f-body); }
+.plist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.plist li { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 12px; background: var(--shade); border: 1px solid var(--line); }
+.plist .nm { font-weight: 800; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dot { width: 9px; height: 9px; border-radius: 50%; background: var(--mint); flex: none; }
+.dot.off { background: var(--danger); }
+.dot.cpu { background: var(--muted); }
+.x { border: 1px solid var(--line); background: transparent; border-radius: 8px; padding: 6px 12px; min-height: 36px; font-size: 13px; font-weight: 700; }
+.set-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.set-row label { flex: 1; min-width: 140px; display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 800; color: var(--muted); letter-spacing: .06em; text-transform: uppercase; }
+.set-row select { min-height: 42px; padding: 6px 10px; }
+.btn { border-radius: 12px; padding: 12px 14px; font-weight: 800; font-size: 15px; border: 1px solid var(--line); background: var(--shade); }
+.btn:disabled { opacity: .4; cursor: not-allowed; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.btn.primary:not(:disabled):hover { filter: brightness(.93); }
+.ghost { background: transparent; border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px; min-height: 38px; font-size: 13px; font-weight: 700; color: var(--ink); }
+@media (hover: hover) { .ghost:hover { border-color: var(--accent); } }
+
+/* Game */
+#app { height: 100%; max-width: 720px; margin: 0 auto; display: flex; flex-direction: column; gap: 10px; padding-block: max(8px, env(safe-area-inset-top, 0px)) max(10px, env(safe-area-inset-bottom, 0px)); }
+.top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.brand h1 { font-size: 21px; }
+.brand p { margin: 1px 0 0; font-size: 11px; color: var(--muted); letter-spacing: .1em; text-transform: uppercase; font-weight: 700; }
+.net { color: var(--mint); }
+.net.warn { color: var(--accent); }
+.top-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+#btnMenu { display: none; }
+.menu-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
+.menu-list .btn { text-align: left; }
+
+.people { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
+.people::-webkit-scrollbar { display: none; }
+.who { flex: none; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 10px; min-width: 70px; border-radius: 12px; background: var(--shade); border: 1px solid var(--line); }
+.who .n { font-weight: 800; font-size: 12.5px; max-width: 86px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.who .s { font-family: var(--f-display); font-weight: 800; font-size: 17px; color: var(--accent); line-height: 1; }
+.who .t { font-size: 10px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+.who.done { border-color: var(--mint); }
+.who.done .t { color: var(--mint); }
+.who.me { box-shadow: inset 0 0 0 1px var(--accent); }
+
+.stage { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; text-align: center; padding: 8px 4px; overflow-y: auto; }
+.qno { font-size: 12px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+.question { font-family: var(--f-display); font-weight: 800; font-size: 27px; line-height: 1.2; max-width: 22ch; text-wrap: balance; }
+.clock { --p: 1; width: 66px; height: 66px; border-radius: 50%; display: grid; place-items: center; background: conic-gradient(var(--accent) calc(var(--p) * 360deg), rgba(255,255,255,.08) 0); position: relative; font-family: var(--f-display); font-weight: 800; font-size: 22px; }
+.clock::before { content: ''; position: absolute; inset: 6px; border-radius: 50%; background: var(--bg); }
+.clock span { position: relative; }
+.clock.low { background: conic-gradient(var(--pink) calc(var(--p) * 360deg), rgba(255,255,255,.08) 0); }
+.answer-big { font-family: var(--f-display); font-weight: 800; font-size: 46px; color: var(--mint); line-height: 1; animation: pop .45s ease both; }
+.answer-note { font-size: 13px; color: var(--muted); font-weight: 600; max-width: 40ch; }
+@keyframes pop { from { transform: scale(.6); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* the number line on the reveal */
+.line { position: relative; width: 100%; max-width: 520px; height: 64px; margin: 6px 0 0; }
+.line .bar { position: absolute; left: 0; right: 0; top: 34px; height: 4px; border-radius: 2px; background: rgba(255,255,255,.14); }
+.line .mark { position: absolute; top: 24px; width: 3px; height: 24px; margin-left: -1.5px; background: var(--mint); border-radius: 2px; }
+.line .mark b { position: absolute; top: 26px; left: 50%; transform: translateX(-50%); font-size: 11px; color: var(--mint); white-space: nowrap; }
+.line .pin { position: absolute; top: 4px; transform: translateX(-50%); font-size: 11px; font-weight: 800; padding: 2px 7px; border-radius: 999px; background: var(--panel); border: 1px solid var(--line); white-space: nowrap; max-width: 90px; overflow: hidden; text-overflow: ellipsis; animation: drop .5s ease both; }
+.line .pin.win { border-color: var(--accent); color: var(--accent); }
+.line .pin::after { content: ''; position: absolute; left: 50%; top: 100%; width: 2px; height: var(--stem, 9px); background: var(--muted); margin-left: -1px; }
+@keyframes drop { from { transform: translate(-50%, -12px); opacity: 0; } to { transform: translateX(-50%); opacity: 1; } }
+
+.results { list-style: none; margin: 0; padding: 0; width: 100%; max-width: 520px; display: flex; flex-direction: column; gap: 5px; }
+.results li { display: grid; grid-template-columns: 26px 1fr auto auto; gap: 10px; align-items: center; padding: 8px 12px; border-radius: 12px; background: var(--shade); border: 1px solid var(--line); text-align: left; animation: pop .35s ease both; }
+.results li.me-row { border-color: var(--accent); }
+.results .rk { font-family: var(--f-display); font-weight: 800; color: var(--accent); }
+.results .nm { font-weight: 800; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.results .nm small { display: block; color: var(--muted); font-weight: 600; font-size: 11.5px; }
+.results .g { font-variant-numeric: tabular-nums; font-weight: 800; }
+.results .pt { font-weight: 800; color: var(--mint); min-width: 30px; text-align: right; }
+.results .pt.zero { color: var(--muted); }
+
+.act { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 16px; background: var(--panel); border: 1px solid var(--line); }
+.act.mine { border-color: var(--accent); }
+.status { font-size: 15px; font-weight: 800; }
+.act.mine .status { color: var(--accent); }
+.sub { font-size: 13px; color: var(--muted); font-weight: 600; }
+.guess-form { display: flex; gap: 8px; }
+.guess-form .input { flex: 1; font-family: var(--f-display); font-size: 24px; font-weight: 800; text-align: center; letter-spacing: .02em; }
+.guess-form .btn { min-width: 110px; }
+.actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.actions .btn { flex: 1; }
+
+.log { font-size: 12.5px; color: var(--muted); }
+.log summary { cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 2px 0; }
+.log ol { margin: 6px 0 0; padding: 8px 12px 8px 30px; max-height: 140px; overflow-y: auto; background: var(--shade); border-radius: 10px; border: 1px solid var(--line); }
+
+.modal { position: fixed; inset: 0; z-index: 20; background: var(--backdrop); display: grid; place-items: center; padding: max(16px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) max(16px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); }
+.sheet { width: min(100%, 520px); max-height: 100%; overflow-y: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 20px; padding: 22px 20px; box-shadow: 0 20px 50px var(--shadow); }
+.sheet h2 { font-size: 25px; margin-bottom: 4px; }
+.sheet h2 span { color: var(--accent); }
+.sheet .lede { color: var(--muted); margin: 0 0 14px; }
+.sheet ul.rules { margin: 0 0 16px; padding-left: 18px; display: flex; flex-direction: column; gap: 8px; }
+.sheet ul.rules b { color: var(--accent); }
+.order { list-style: none; margin: 0 0 16px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.order li { display: grid; grid-template-columns: 30px 1fr auto; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 12px; background: var(--shade); border: 1px solid var(--line); }
+.order li.me-row { border-color: var(--accent); }
+.order .pl { font-family: var(--f-display); font-weight: 800; color: var(--accent); font-size: 18px; }
+.order .nm { font-weight: 800; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.order .pts { font-variant-numeric: tabular-nums; font-weight: 800; text-align: right; min-width: 52px; }
+.order .pts small { display: block; color: var(--muted); font-weight: 600; font-size: 11px; }
+.sheet-actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+
+@media (max-width: 560px) {
+  #btnRules, #btnScores, #btnLeave { display: none; }
+  #btnMenu { display: inline-block; }
+  .room-code { font-size: 40px; }
+  .question { font-size: 23px; }
+  .answer-big { font-size: 40px; }
+}
+@media (max-height: 560px) and (orientation: landscape) {
+  .brand p, .log { display: none; }
+  .question { font-size: 20px; }
+  .clock { width: 48px; height: 48px; font-size: 17px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+
+/* Mafia: a smoky night-time town; turns warmer by day */
+:root { --bg: #14101C; --bg-2: #0B0810; --bg-glow: #2B2140; --panel: #1F1830; --accent: #E8B04A; --on-accent: #2A1A00; --mint: #6FD6A0; --pink: #E5484D; }
+body.day { --bg: #2A2016; --bg-2: #1A140C; --bg-glow: #5A4326; --panel: #3A2C1C; }
+#stage > * { flex-shrink: 0; }
+.rolecard { width: min(100%, 320px); border-radius: 20px; padding: 18px; text-align: center; background: linear-gradient(160deg, #2A2140, #191226); border: 1px solid var(--line); box-shadow: 0 12px 30px rgba(0,0,0,.5); display: flex; flex-direction: column; gap: 6px; align-items: center; }
+.rolecard.mafia { background: linear-gradient(160deg, #5A1620, #250A10); border-color: rgba(229, 72, 77, .6); }
+.rolecard.doctor { background: linear-gradient(160deg, #134A3A, #0A2620); }
+.rolecard.detective { background: linear-gradient(160deg, #1D3A6A, #0E1E38); }
+.rolecard .ic { font-size: 54px; line-height: 1; }
+.rolecard .nm { font-family: var(--f-display); font-weight: 800; font-size: 28px; }
+.rolecard .what { font-size: 13.5px; color: var(--muted); }
+.rolecard.covered { background: repeating-linear-gradient(135deg, #231B36 0 12px, #1C162C 12px 24px); cursor: pointer; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(98px, 1fr)); gap: 7px; width: 100%; max-width: 560px; }
+.pl { position: relative; border: 2px solid var(--line); background: var(--panel); border-radius: 14px; padding: 10px 6px; min-height: 64px; font-weight: 800; font-size: 14px; color: var(--ink); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; text-align: center; overflow-wrap: anywhere; }
+.pl small { font-size: 10.5px; font-weight: 800; letter-spacing: .04em; color: var(--muted); text-transform: uppercase; }
+.pl.dead { opacity: .4; text-decoration: line-through; }
+.pl.me { box-shadow: inset 0 0 0 1px var(--accent); }
+.pl.pick { border-color: var(--accent); background: rgba(232, 176, 74, .16); }
+.pl.mafia-mate { border-color: rgba(229, 72, 77, .7); }
+.pl .votes { position: absolute; top: 4px; right: 6px; font-size: 12px; color: var(--pink); }
+.pl:disabled { cursor: default; }
+.pl:not(:disabled):hover { border-color: var(--accent); }
+.news { font-family: var(--f-display); font-weight: 800; font-size: 24px; line-height: 1.2; max-width: 22ch; }
+.news.bad { color: var(--pink); } .news.good { color: var(--mint); }
+.private { padding: 10px 14px; border-radius: 12px; background: rgba(29, 58, 106, .5); border: 1px solid rgba(120, 170, 255, .4); font-weight: 700; }
+.private.mafia { background: rgba(90, 22, 32, .5); border-color: rgba(229, 72, 77, .5); }
+.phase-title { font-size: 12px; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; color: var(--accent); }
+.set-grid { display: flex; flex-direction: column; gap: 10px; }
+.toggle-row { display: flex; gap: 10px; flex-wrap: wrap; }
+.check { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 14px; }
+.check input { width: 20px; height: 20px; accent-color: var(--accent); flex: none; }
+</style>
+
+<section class="screen" id="home" hidden>
+  <div class="panel">
+    <div>
+      <h1 class="logo"><span aria-hidden="true" style="font-size:38px">🕵️</span>Mafia <span dir="rtl" lang="ar" style="font-size:22px;color:var(--muted)">مافيا</span></h1>
+      <p class="tagline">The town sleeps, the mafia strikes. Find them before they outnumber you. Your phones are the narrator, so everyone gets to play.</p>
+    </div>
+    <label class="eyebrow" for="hName">Your name</label>
+    <input class="input" id="hName" maxlength="14" autocomplete="nickname" placeholder="Type your name" dir="auto">
+    <div class="block">
+      <h3>Play together</h3>
+      <div id="onlineBox" class="row" style="flex-direction: column; align-items: stretch;">
+        <button class="btn primary" id="hCreate" type="button">Create a room</button>
+        <form class="row" id="joinForm">
+          <input class="input code-input grow" id="hCode" maxlength="4" placeholder="CODE" autocomplete="off" autocapitalize="characters" spellcheck="false" style="width:auto">
+          <button class="btn" id="hJoin" type="submit">Join room</button>
+        </form>
+        <button class="btn" id="hReopen" type="button" hidden>Reopen your room</button>
+      </div>
+      <p class="note" id="onlineNote" hidden>Online rooms work on the website, not inside this preview: <a href="https://libyan11.github.io/mafia/" target="_blank" rel="noopener">libyan11.github.io/mafia</a></p>
+      <p class="note">5 to 15 players, each on their own phone, ideally sitting together so you can talk.</p>
+    </div>
+    <p class="msg" id="homeMsg" aria-live="polite"></p>
+    <div class="row"><button class="ghost" id="hRules" type="button">Rules</button></div>
+  </div>
+</section>
+
+<section class="screen" id="lobby" hidden>
+  <div class="panel">
+    <div>
+      <p class="eyebrow">Room code</p>
+      <div class="room-code" id="lCode">····</div>
+      <p class="note" id="lNet">Opening room…</p>
+    </div>
+    <div class="share">
+      <code id="lLink"></code>
+      <button class="ghost" id="lCopy" type="button">Copy link</button>
+    </div>
+    <p class="note" id="lCopyMsg" aria-live="polite"></p>
+    <div class="block">
+      <h3 id="lCount">Players</h3>
+      <ul class="plist" id="lPlayers"></ul>
+    </div>
+    <div class="block">
+      <h3>Settings</h3>
+      <div class="set-grid" id="lSet"></div>
+      <button class="btn primary" id="lStart" type="button">Hand out roles</button>
+      <p class="note" id="lNote"></p>
+    </div>
+    <div class="row"><button class="ghost" id="lRules" type="button">Rules</button><button class="ghost" id="lLeave" type="button">Leave room</button></div>
+  </div>
+</section>
+
+<div id="app" hidden>
+  <header class="top">
+    <div class="brand">
+      <h1>Mafia</h1>
+      <p><span id="roundNo">Night 1</span> <span class="net" id="net"></span></p>
+    </div>
+    <div class="top-actions">
+      <button class="ghost" id="btnRules" type="button">Rules</button>
+      <button class="ghost" id="btnRole" type="button">My role</button>
+      <button class="ghost" id="btnLeave" type="button">Leave</button>
+      <button class="ghost" id="btnMenu" type="button" aria-label="Menu">Menu</button>
+    </div>
+  </header>
+  <section class="stage" id="stage" aria-live="polite" style="justify-content:flex-start"></section>
+  <section class="act" id="act">
+    <div class="status" id="status"></div>
+    <div class="sub" id="sub"></div>
+    <div id="actMore"></div>
+  </section>
+  <details class="log" id="log">
+    <summary id="logLast">What happened</summary>
+    <ol id="logList" reversed></ol>
+  </details>
+</div>
+
+<div class="modal" id="modal" hidden>
+  <div class="sheet" id="sheet" role="dialog" aria-modal="true"></div>
+</div>
+
+<script>
+(() => {
+'use strict';
+
+/* ================= constants & helpers ================= */
+const MAX_PLAYERS = 16, MIN_PLAYERS = 4, DAWN_MS = 7000;
+const ROLES = {
+  mafia: { name: 'Mafia', ic: '🔪', what: 'Each night, agree with the other mafia on someone to get rid of. In the day, blend in.' },
+  doctor: { name: 'Doctor', ic: '🩺', what: 'Each night, pick someone to protect. If the mafia pick them, they live. You can protect yourself.' },
+  detective: { name: 'Detective', ic: '🔎', what: 'Each night, pick someone to check. Only you find out whether they are mafia.' },
+  citizen: { name: 'Citizen', ic: '🙂', what: 'You have no night power. Listen, watch, and vote the mafia out in the day.' }
+};
+const TALK = [60, 120, 180, 300], NIGHT = [30, 45, 60, 90];
+function autoMafia(n) { return n <= 6 ? 1 : n <= 9 ? 2 : n <= 12 ? 3 : 4; }
+function fixOpts(o) {
+  o = o || {};
+  return { mafia: [0, 1, 2, 3, 4].includes(+o.mafia) ? +o.mafia : 0, doctor: o.doctor !== false, detective: o.detective !== false, reveal: o.reveal !== false,
+    talk: TALK.includes(+o.talk) ? +o.talk : 180, night: NIGHT.includes(+o.night) ? +o.night : 45, voice: !!o.voice };
+}
+function shuffle(a) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+
+const LS = (() => { try { return window.localStorage; } catch (e) { return null; } })();
+const SS = (() => { try { return window.sessionStorage; } catch (e) { return null; } })();
+function getItem(st, k) { try { const v = st && st.getItem(k); return v ? JSON.parse(v) : null; } catch (e) { return null; } }
+function setItem(st, k, v) { try { if (!st) return; if (v == null) st.removeItem(k); else st.setItem(k, JSON.stringify(v)); } catch (e) { /* storage unavailable */ } }
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+const rid = () => Math.random().toString(36).slice(2, 10) + Math.random().toString(36).slice(2, 6);
+
+const me = (() => { let id = getItem(SS, 'mf-id'); if (!id) { id = rid(); setItem(SS, 'mf-id', id); } return id; })();
+let myName = getItem(LS, 'mf-name') || '';
+const onlineOK = !/claude|anthropic/i.test(location.hostname) && location.protocol !== 'data:';
+
+let role = null, roomCode = '', S = null, V = null, timer = null, token = 0;
+let pickFor = '', shownOver = null, homeMsg = '', homeErr = false;
+let roomOpts = fixOpts(getItem(LS, 'mf-opts'));
+let localDeadline = 0, clockIv = 0, cardHidden = true, hiddenFor = '';
+
+/* ================= game engine (runs on the host) ================= */
+function newPlayer(id, name) { return { id, name, online: true, role: 'citizen', alive: true, wins: 0 }; }
+function idxOf(pid) { return S.players.findIndex(p => p.id === pid); }
+function addLog(t) { S.log.push(t); if (S.log.length > 80) S.log.shift(); }
+function present(i) { const p = S.players[i]; return p && p.online; }
+function alive() { return S.players.map((p, i) => i).filter(i => S.players[i].alive); }
+function baseState(mode, opts) {
+  return { v: 1, mode, hostId: me, players: [], waiting: [], phase: 'lobby', opts: fixOpts(opts), game: 0, day: 0, ready: {},
+    picks: {}, saves: {}, checks: {}, cover: {}, lastSave: -1, news: null, votes: {}, deadline: 0, winner: null, said: '', saidN: 0, log: [] };
+}
+function seatWaiting() { while (S.waiting.length && S.players.length < MAX_PLAYERS) { const w = S.waiting.shift(); const p = newPlayer(w.id, w.name); p.online = w.online !== false; S.players.push(p); } }
+function schedule(fn, ms) { clearTimeout(timer); const t = token; timer = setTimeout(() => { if (t === token) fn(); }, ms); }
+/* the host phone can read the big moments aloud */
+function announce(text) { S.said = text; S.saidN++; }
+function deal() {
+  token++; clearTimeout(timer);
+  seatWaiting();
+  S.game++; S.day = 0; S.winner = null; S.lastSave = -1; S.news = null;
+  const n = S.players.length;
+  const m = Math.min(S.opts.mafia || autoMafia(n), Math.max(1, Math.floor((n - 1) / 2)));
+  const roles = Array(m).fill('mafia');
+  if (S.opts.doctor) roles.push('doctor');
+  if (S.opts.detective) roles.push('detective');
+  while (roles.length < n) roles.push('citizen');
+  const mixed = shuffle(roles.slice(0, n));
+  S.players.forEach((p, i) => { p.role = mixed[i]; p.alive = true; p.checked = {}; });
+  S.ready = {};
+  S.phase = 'roles';
+  addLog(`New game: ${m} mafia among ${n} players.`);
+  announce('Everyone, look at your secret role. Keep it to yourself.');
+  changed();
+}
+function setReady(pi) {
+  if (S.phase !== 'roles' || pi < 0) return;
+  S.ready[pi] = true;
+  if (S.players.every((p, i) => !present(i) || S.ready[i])) startNight(); else changed();
+}
+function startNight() {
+  token++; clearTimeout(timer);
+  S.day++;
+  S.phase = 'night';
+  S.picks = {}; S.saves = {}; S.checks = {}; S.cover = {}; S.votes = {};
+  S.deadline = Date.now() + S.opts.night * 1000;
+  addLog(`Night ${S.day} falls.`);
+  announce(`Night ${S.day}. Everyone close your eyes and use your phone in secret.`);
+  step();
+}
+function step() {
+  changed();
+  if (S.phase === 'night' || S.phase === 'talk' || S.phase === 'vote') schedule(() => {
+    if (S.phase === 'night') dawn(); else if (S.phase === 'talk') startVote(); else if (S.phase === 'vote') countVotes();
+  }, Math.max(0, S.deadline - Date.now()));
+  else if (S.phase === 'dawn') schedule(() => { if (S.phase === 'dawn') startTalk(); }, DAWN_MS);
+}
+const roleOf = i => S.players[i].role;
+function actors(r) { return alive().filter(i => roleOf(i) === r); }
+/* everyone alive taps someone at night, so nobody can tell who has a power by watching their phone */
+function nightDone() { return alive().every(i => !present(i) || (roleOf(i) === 'mafia' ? S.picks[i] != null : roleOf(i) === 'doctor' ? S.saves[i] != null : roleOf(i) === 'detective' ? S.checks[i] != null : S.cover[i] != null)); }
+function nightPick(pi, t) {
+  if (S.phase !== 'night' || pi < 0 || !S.players[pi].alive) return;
+  t = +t;
+  if (!S.players[t] || !S.players[t].alive) return;
+  const r = roleOf(pi);
+  if (r === 'mafia') { if (roleOf(t) === 'mafia') return; S.picks[pi] = t; }
+  else if (r === 'doctor') { if (t === S.lastSave && alive().length > 2) return; S.saves[pi] = t; }
+  else if (r === 'detective') { if (t === pi || S.checks[pi] != null) return; S.checks[pi] = t; S.players[pi].checked[t] = roleOf(t) === 'mafia'; }
+  else S.cover[pi] = t;
+  if (nightDone()) dawn(); else changed();
+}
+/* the mafia's choice: the player most of them picked (a tie goes to the earliest of those picks) */
+function mafiaTarget() {
+  const count = {};
+  Object.values(S.picks).forEach(t => { count[t] = (count[t] || 0) + 1; });
+  const top = Math.max(0, ...Object.values(count));
+  const tied = Object.keys(count).filter(t => count[t] === top).map(Number);
+  if (!tied.length) return -1;
+  return Object.values(S.picks).find(t => tied.includes(t));
+}
+function dawn() {
+  token++; clearTimeout(timer);
+  const target = mafiaTarget();
+  const saved = Object.values(S.saves);
+  S.lastSave = saved.length ? saved[0] : -1;
+  let news;
+  if (target < 0) news = { kind: 'quiet', text: 'The night was quiet. Nobody was attacked.' };
+  else if (saved.includes(target)) news = { kind: 'saved', text: `The mafia attacked ${S.players[target].name}, but the doctor saved them!`, pi: target };
+  else {
+    S.players[target].alive = false;
+    news = { kind: 'dead', text: `${S.players[target].name} was killed in the night.`, pi: target, role: S.opts.reveal ? roleOf(target) : null };
+  }
+  S.news = news;
+  addLog(`Morning ${S.day}: ${news.text}${news.role ? ' They were ' + ROLES[news.role].name + '.' : ''}`);
+  announce(`Good morning. ${news.text}`);
+  if (checkWin()) return;
+  S.phase = 'dawn';
+  step();
+}
+function startTalk() {
+  token++; clearTimeout(timer);
+  S.phase = 'talk';
+  S.deadline = Date.now() + S.opts.talk * 1000;
+  announce('Talk it over. Who is the mafia?');
+  step();
+}
+function startVote() {
+  token++; clearTimeout(timer);
+  S.phase = 'vote'; S.votes = {};
+  S.deadline = Date.now() + 60000;
+  announce('Time to vote.');
+  step();
+}
+function vote(pi, t) {
+  if (S.phase !== 'vote' || pi < 0 || !S.players[pi].alive) return;
+  t = +t;
+  if (t !== -1 && (!S.players[t] || !S.players[t].alive || t === pi)) return;
+  S.votes[pi] = t;
+  if (alive().every(i => !present(i) || S.votes[i] != null)) countVotes(); else changed();
+}
+/* most votes goes out; a tie, or "skip" winning, means nobody goes */
+function countVotes() {
+  token++; clearTimeout(timer);
+  const count = {};
+  Object.values(S.votes).forEach(t => { count[t] = (count[t] || 0) + 1; });
+  const top = Math.max(0, ...Object.values(count));
+  const lead = Object.keys(count).filter(t => count[t] === top).map(Number);
+  let news;
+  if (!top || lead.length !== 1 || lead[0] === -1) news = { kind: 'quiet', text: lead.length > 1 ? 'The vote was a tie. Nobody leaves today.' : 'The town decided not to vote anyone out.' };
+  else {
+    const out = lead[0];
+    S.players[out].alive = false;
+    news = { kind: 'out', text: `The town voted out ${S.players[out].name}.`, pi: out, role: S.opts.reveal ? roleOf(out) : null };
+  }
+  news.tally = Object.assign({}, S.votes);
+  S.news = news;
+  addLog(`Day ${S.day}: ${news.text}${news.role ? ' They were ' + ROLES[news.role].name + '.' : ''}`);
+  announce(news.text + (news.role ? ` They were ${ROLES[news.role].name}.` : ''));
+  if (checkWin()) return;
+  S.phase = 'voted';
+  changed();
+  schedule(() => { if (S.phase === 'voted') startNight(); }, DAWN_MS);
+}
+function checkWin() {
+  const a = alive();
+  const m = a.filter(i => roleOf(i) === 'mafia').length;
+  if (m && m < a.length - m) return false;
+  S.winner = m ? 'mafia' : 'town';
+  S.phase = 'over';
+  S.players.forEach(p => { if ((p.role === 'mafia') === (S.winner === 'mafia')) p.wins++; });
+  addLog(S.winner === 'mafia' ? 'The mafia take over the town!' : 'The town caught every mafia member!');
+  announce(S.winner === 'mafia' ? 'The mafia win. They now control the town.' : 'The town wins. Every mafia member has been caught.');
+  changed();
+  return true;
+}
+function handleAct(pid, act, data) {
+  if (!S) return;
+  data = data || {};
+  const pi = idxOf(pid);
+  const isHost = pid === S.hostId;
+  if (act === 'ready') { setReady(pi); return; }
+  if (act === 'night') { nightPick(pi, data.t); return; }
+  if (act === 'vote') { vote(pi, data.t); return; }
+  if (!isHost) return;
+  if (act === 'remove') {
+    if (S.phase !== 'lobby' || data.id === S.hostId) return;
+    const i = idxOf(data.id); if (i < 0) return;
+    S.players.splice(i, 1);
+    conns.forEach(c => { if (c.pid === data.id) { try { c.send({ t: 'kicked' }); } catch (e) { /* gone */ } } });
+    changed();
+  } else if (act === 'settings') { if (S.phase !== 'lobby') return; S.opts = fixOpts(data); changed(); }
+  else if (act === 'start') { if (S.phase !== 'lobby' || S.players.length < MIN_PLAYERS) return; deal(); }
+  else if (act === 'skip') {
+    if (S.phase === 'roles') startNight(); else if (S.phase === 'night') dawn(); else if (S.phase === 'dawn') startTalk();
+    else if (S.phase === 'talk') startVote(); else if (S.phase === 'vote') countVotes(); else if (S.phase === 'voted') startNight();
+  }
+  else if (act === 'again') { if (S.phase === 'over') deal(); }
+  else if (act === 'lobby') { if (S.phase !== 'over') return; seatWaiting(); S.phase = 'lobby'; changed(); }
+}
+/* who sees what: your own role; the mafia see each other and each other's picks; the detective sees their own results;
+   players who are out (and everyone at the end) see every role */
+function viewFor(pid) {
+  const idx = S.players.findIndex(p => p.id === pid);
+  const mine = idx >= 0 ? S.players[idx] : null;
+  const ghost = (mine && !mine.alive) || S.phase === 'over'; /* someone waiting to join never sees roles */
+  const amMafia = mine && mine.role === 'mafia';
+  const v = JSON.parse(JSON.stringify({ mode: S.mode, phase: S.phase, opts: S.opts, game: S.game, day: S.day, news: S.news, winner: S.winner,
+    hostId: S.hostId, waiting: S.waiting.map(w => w.name), said: S.said, saidN: S.saidN, log: S.log }));
+  v.me = idx;
+  v.left = ['night', 'talk', 'vote'].includes(S.phase) ? Math.max(0, S.deadline - Date.now()) : 0;
+  v.role = mine ? mine.role : null;
+  v.players = S.players.map((p, i) => ({ id: p.id, name: p.name, online: p.online, alive: p.alive, wins: p.wins, ready: !!S.ready[i],
+    role: ghost || i === idx || (amMafia && p.role === 'mafia') || (!p.alive && S.opts.reveal) ? p.role : null, voted: S.votes[i] != null }));
+  if (S.phase === 'night' && mine && mine.alive) {
+    v.myPick = mine.role === 'mafia' ? S.picks[idx] : mine.role === 'doctor' ? S.saves[idx] : mine.role === 'detective' ? S.checks[idx] : S.cover[idx];
+    if (amMafia) v.mafiaPicks = Object.assign({}, S.picks);
+    if (mine.role === 'doctor') v.noSave = alive().length > 2 ? S.lastSave : -1;
+  }
+  if (mine && mine.role === 'detective') v.checked = Object.assign({}, mine.checked || {});
+  v.myVote = idx >= 0 && S.votes[idx] != null ? S.votes[idx] : null;
+  if (ghost && S.phase === 'vote') v.tally = Object.assign({}, S.votes);
+  return v;
+}
+/* Game Night: the winning side shares first place */
+function nightRank() {
+  if (S.phase !== 'over') return null;
+  return S.players.map(p => ({ name: p.name, place: (p.role === 'mafia') === (S.winner === 'mafia') ? 0 : 1 }));
+}
+function changed() {
+  if (role === 'host') broadcast();
+  if (role === 'host' && window.GN) GN.report(nightRank());
+  if (role === 'host') { V = viewFor(me); setItem(LS, 'mf-host', { code: roomCode, S }); }
+  render();
+}
+
+/* ================= networking (host-authoritative rooms) =================
+   A direct phone-to-phone link (PeerJS) is tried first. Public MQTT relays carry the same
+   messages as a backup when a network blocks the direct link. */
+const PEER_PREFIX = 'gamenight-mafia-room-';
+const RELAYS = [
+  ['wss://public.cloud.shiftr.io:443', { username: 'public', password: 'public' }],
+  ['wss://broker.hivemq.com:8884/mqtt', {}],
+  ['wss://broker.emqx.io:8084/mqtt', {}]
+];
+const RELAY_ROOT = 'gamenight-mafia-v1/';
+let peer = null, hostConn = null, link = null, everConnected = false;
+const conns = new Set(), relayConns = new Map();
+let stateSeq = 0, hostSess = '', lastState = { hs: null, sv: 0 };
+let fallbackTimer = 0, giveUpTimer = 0, retryTimer = 0, helloIv = 0, beatIv = 0, lastHostMsg = 0;
+const relay = { clients: [], seq: 0, sess: '', seen: new Map() };
+
+function netReady() { return typeof Peer !== 'undefined' || typeof mqtt !== 'undefined'; }
+let netWait = false;
+function waitNet(fn) { if (window.NET_DONE) return false; if (!netWait) { netWait = true; NET.then(() => { netWait = false; fn(); }); } return true; }
+function newCode() { const a = 'ABCDEFGHJKMNPQRSTUVWXYZ'; let c = ''; for (let i = 0; i < 4; i++) c += a[Math.floor(Math.random() * a.length)]; return c; }
+function peerIdFor(code) { return PEER_PREFIX + code.toLowerCase(); }
+function roomTopic(rest) { return 'room/' + roomCode.toLowerCase() + '/' + rest; }
+let netText = '', netWarn = false;
+function setNet(text, warn) { netText = text || ''; netWarn = !!warn; renderNet(); }
+
+function relayStart(listen, onMsg) {
+  relayStop();
+  if (typeof mqtt === 'undefined') return;
+  relay.sess = Math.random().toString(36).slice(2, 8);
+  const topic = RELAY_ROOT + listen;
+  relay.clients = RELAYS.map(([url, o]) => {
+    let c;
+    try { c = mqtt.connect(url, Object.assign({}, o, { clientId: 'mf-' + me + '-' + Math.random().toString(36).slice(2, 6), connectTimeout: 10000, reconnectPeriod: 4000, keepalive: 30 })); }
+    catch (e) { return null; }
+    c.on('connect', () => c.subscribe(topic));
+    c.on('message', (t, buf) => {
+      let env; try { env = JSON.parse(buf.toString()); } catch (e) { return; }
+      if (!env || !env.id || env.f === me || relay.seen.has(env.id)) return;
+      relay.seen.set(env.id, 1);
+      if (relay.seen.size > 600) relay.seen.delete(relay.seen.keys().next().value);
+      onMsg(env.m, String(env.f || ''));
+    });
+    c.on('error', () => {});
+    return c;
+  }).filter(Boolean);
+}
+function relaySend(to, m) {
+  const env = JSON.stringify({ f: me, id: me + '.' + relay.sess + '.' + (++relay.seq), m });
+  relay.clients.forEach(c => { if (c.connected) { try { c.publish(RELAY_ROOT + to, env); } catch (e) { /* skip */ } } });
+}
+function relayStop() {
+  relay.clients.forEach(c => { try { c.end(true); } catch (e) { /* skip */ } });
+  relay.clients = []; relay.seen.clear();
+}
+
+/* ---- host ---- */
+function broadcast() {
+  const sv = ++stateSeq;
+  conns.forEach(c => { if (c.open && c.pid) { try { c.send({ t: 'state', v: viewFor(c.pid), hs: hostSess, sv }); } catch (e) { /* dropped */ } } });
+}
+function startHostRelay() {
+  relayConns.clear();
+  relayStart(roomTopic('host'), (m, f) => {
+    if (role !== 'host' || !m || !f) return;
+    let c = relayConns.get(f);
+    if (!c) {
+      if (m.t !== 'hello') return;
+      c = { relay: true, from: f, pid: null, open: true, seen: 0, send: x => relaySend(roomTopic('g/' + f), x), close() { this.open = false; } };
+      relayConns.set(f, c);
+    }
+    c.seen = Date.now();
+    if (m.t !== 'ping') hostReceive(c, m);
+  });
+  clearInterval(beatIv);
+  /* every guest pings every 5s; anyone silent for 15-20s is treated as gone, and the computer covers their turns */
+  beatIv = setInterval(() => {
+    const now = Date.now();
+    relayConns.forEach((c, f) => { if (now - c.seen > 20000) { relayConns.delete(f); c.open = false; hostDrop(c); } });
+    conns.forEach(c => {
+      if (!c.relay && c.seen && now - c.seen > 15000) { try { c.close(); } catch (e) { /* skip */ } hostDrop(c); }
+      else { try { c.send({ t: 'ping' }); } catch (e) { /* skip */ } }
+    });
+  }, 5000);
+}
+function openHostPeer(attempt) {
+  attempt = attempt || 0;
+  if (typeof Peer === 'undefined') { setNet('Room open · backup link'); return; }
+  setNet('Opening room…', true);
+  peer = new Peer(peerIdFor(roomCode), { debug: 1 });
+  peer.on('open', () => setNet('Room open'));
+  peer.on('connection', c => {
+    c.on('data', m => hostReceive(c, m));
+    c.on('close', () => hostDrop(c));
+    c.on('error', () => hostDrop(c));
+  });
+  peer.on('disconnected', () => { setNet('Reconnecting…', true); setTimeout(() => { try { if (peer && !peer.destroyed) peer.reconnect(); } catch (e) { /* skip */ } }, 1500); });
+  peer.on('error', e => {
+    if (e.type === 'unavailable-id' && attempt < 12) {
+      setNet('Reopening room…', true);
+      try { peer.destroy(); } catch (x) { /* skip */ }
+      setTimeout(() => { if (role === 'host') openHostPeer(attempt + 1); }, 3000);
+    } else if (e.type !== 'peer-unavailable') setNet('Connection problem (' + e.type + ')', true);
+  });
+}
+function hostReceive(c, m) {
+  if (!m || typeof m !== 'object' || !S) return;
+  c.seen = Date.now();
+  if (m.t === 'ping') return;
+  if (m.t === 'away' && c.pid) {
+    conns.delete(c);
+    const p = S.players.find(x => x.id === c.pid);
+    if (p) p.online = false;
+    const w = S.waiting.find(x => x.id === c.pid);
+    if (w) w.online = false;
+    afterPresence();
+    return;
+  }
+  if (m.t === 'hello') {
+    const pid = String(m.cid || '').slice(0, 24);
+    if (!pid || pid === S.hostId) { try { c.close(); } catch (e) { /* skip */ } return; }
+    const name = String(m.name || '').trim().slice(0, 14) || 'Player';
+    c.pid = pid; conns.add(c);
+    let p = S.players.find(x => x.id === pid);
+    if (!p) {
+      p = S.players.find(x => !x.bot && !x.online && x.id !== S.hostId && x.name.toLowerCase() === name.toLowerCase());
+      if (p) p.id = pid;
+    }
+    if (p) { p.name = name; p.online = true; afterPresence(); return; }
+    const w = S.waiting.find(x => x.id === pid);
+    if (w) { w.name = name; w.online = true; changed(); return; }
+    if (S.phase === 'lobby') {
+      if (S.players.length < MAX_PLAYERS) S.players.push(newPlayer(pid, name, false));
+      else {
+        const b = S.players.map(x => x.bot).lastIndexOf(true);
+        if (b < 0) { try { c.send({ t: 'full' }); } catch (e) { /* skip */ } conns.delete(c); return; }
+        S.players[b] = newPlayer(pid, name, false);
+      }
+    } else S.waiting.push({ id: pid, name, online: true });
+    addLog(`${name} joined the room.`);
+    changed();
+    return;
+  }
+  if (m.t === 'bye' && c.pid) {
+    const i = idxOf(c.pid);
+    if (S.phase === 'lobby' && i >= 0) S.players.splice(i, 1);
+    S.waiting = S.waiting.filter(w => w.id !== c.pid);
+    conns.delete(c);
+    if (S.phase !== 'lobby' && i >= 0 && S.players[i] && S.players[i].id === c.pid) { S.players[i].online = false; afterPresence(); return; }
+    changed();
+    return;
+  }
+  if (m.t === 'act' && c.pid) handleAct(c.pid, String(m.act), m.data);
+}
+function hostDrop(c) {
+  if (!conns.has(c)) return;
+  conns.delete(c);
+  if (c.pid && ![...conns].some(x => x.pid === c.pid)) {
+    const p = S && S.players.find(x => x.id === c.pid);
+    if (p) p.online = false;
+    const w = S && S.waiting.find(x => x.id === c.pid);
+    if (w) w.online = false;
+    afterPresence();
+  }
+}
+function afterPresence() {
+  if (!S) return;
+  step();
+}
+function normalizeHost() {
+  S.players.forEach(p => { if (!p.bot) p.online = p.id === me; });
+  S.waiting.forEach(w => { w.online = false; });
+  token++; clearTimeout(timer);
+  if (S.phase !== 'lobby') step();
+}
+
+/* ---- guest ---- */
+function joinRoom(code) {
+  role = 'guest'; roomCode = code; V = null; everConnected = false; link = null; lastState = { hs: null, sv: 0 };
+  homeMsg = 'Connecting to room ' + code + '…'; homeErr = false;
+  render();
+  setNet('Connecting…', true);
+  relayStart(roomTopic('g/' + me), guestRelayMsg);
+  clearTimeout(fallbackTimer); fallbackTimer = setTimeout(useRelay, 4000);
+  clearTimeout(giveUpTimer);
+  giveUpTimer = setTimeout(() => {
+    if (role === 'guest' && !everConnected) leave(`Couldn't reach room ${code}. Check the code, and that the host still has the game open.`);
+  }, 25000);
+  clearInterval(beatIv);
+  beatIv = setInterval(() => {
+    if (role !== 'guest' || !link || !hostConn) return;
+    try { hostConn.send({ t: 'ping' }); } catch (e) { /* skip */ }
+    if (Date.now() - lastHostMsg > 16000) {
+      setNet('Lost the host. Reconnecting…', true);
+      if (link === 'relay') hostConn.send({ t: 'hello', cid: me, name: myName });
+      else { link = null; hostConn = null; lastHostMsg = Date.now(); retryLater(); useRelay(); }
+    }
+  }, 5000);
+  if (typeof Peer === 'undefined') { useRelay(); return; }
+  peer = new Peer({ debug: 1 });
+  peer.on('open', connectHost);
+  peer.on('disconnected', () => { setTimeout(() => { try { if (peer && !peer.destroyed) peer.reconnect(); } catch (e) { /* skip */ } }, 1500); });
+  peer.on('error', e => {
+    if (link === 'relay') return;
+    useRelay();
+    setNet(e.type === 'peer-unavailable' ? (everConnected ? 'Host not reachable. Retrying…' : 'Trying another way to reach the room…') : 'Connection problem. Retrying…', true);
+    retryLater();
+  });
+}
+function linked(how) {
+  everConnected = true; link = how; clearTimeout(giveUpTimer); lastHostMsg = Date.now();
+  setNet('Connected' + (how === 'relay' ? ' · backup link' : ''));
+  setItem(LS, 'mf-guest', { code: roomCode });
+}
+function useRelay() {
+  if (role !== 'guest' || link === 'peer' || helloIv) return;
+  const hello = () => {
+    if (role !== 'guest' || link) { clearInterval(helloIv); helloIv = 0; return; }
+    relaySend(roomTopic('host'), { t: 'hello', cid: me, name: myName });
+  };
+  helloIv = setInterval(hello, 2000); hello();
+}
+function relayHostConn() { return { relay: true, open: true, send: m => relaySend(roomTopic('host'), m) }; }
+function guestRelayMsg(m) {
+  if (role !== 'guest' || !m) return;
+  lastHostMsg = Date.now();
+  if (m.t !== 'state' && m.t !== 'full' && m.t !== 'kicked' && m.t !== 'closed') return;
+  if (m.t === 'state' && link !== 'peer' && link !== 'relay') { hostConn = relayHostConn(); linked('relay'); }
+  else if (link === 'relay') setNet('Connected · backup link');
+  if (link === 'relay' || m.t !== 'state') guestMsg(m);
+}
+function guestMsg(m) {
+  if (!m) return;
+  if (m.t === 'full') { leave('That room is full. Rooms hold 16 players.'); return; }
+  if (m.t === 'kicked') { leave('The host removed you from the room.'); return; }
+  if (m.t === 'closed') { leave('The host closed the room.'); return; }
+  if (m.t !== 'state') return;
+  if (m.hs === lastState.hs && m.sv <= lastState.sv) return;
+  lastState = { hs: m.hs, sv: m.sv };
+  V = m.v;
+  render();
+}
+function connectHost() {
+  if (!peer || peer.destroyed || role !== 'guest') return;
+  const c = peer.connect(peerIdFor(roomCode), { reliable: true });
+  if (!link) hostConn = c;
+  c.on('open', () => { hostConn = c; c.send({ t: 'hello', cid: me, name: myName }); linked('peer'); });
+  c.on('data', m => { if (link === 'peer' && hostConn === c) { lastHostMsg = Date.now(); guestMsg(m); } });
+  c.on('close', () => {
+    if (role === 'guest' && hostConn === c) { link = null; hostConn = null; setNet('Lost the host. Reconnecting…', true); retryLater(); useRelay(); }
+  });
+}
+function retryLater() {
+  clearTimeout(retryTimer);
+  retryTimer = setTimeout(() => {
+    if (!peer || peer.destroyed || role !== 'guest') return;
+    if (peer.disconnected) { try { peer.reconnect(); } catch (e) { /* skip */ } setTimeout(connectHost, 1500); }
+    else connectHost();
+  }, 2500);
+}
+
+/* ---- shared ---- */
+function act(name, data) {
+  if (role === 'guest') { if (hostConn && hostConn.open) hostConn.send({ t: 'act', act: name, data }); }
+  else if (S) handleAct(me, name, data);
+}
+
+function leave(msg) {
+  if (role === 'guest' && hostConn && hostConn.open) { try { hostConn.send({ t: 'bye' }); } catch (e) { /* skip */ } }
+  if (role === 'host') conns.forEach(c => { try { c.send({ t: 'closed' }); } catch (e) { /* skip */ } });
+  token++; clearTimeout(timer);
+  clearTimeout(retryTimer); clearTimeout(fallbackTimer); clearTimeout(giveUpTimer); clearInterval(helloIv); clearInterval(beatIv); helloIv = 0;
+  const p = peer; setTimeout(() => { try { p && p.destroy(); } catch (e) { /* skip */ } }, 300);
+  setTimeout(relayStop, 300);
+  relayConns.clear(); conns.clear(); link = null; peer = null; hostConn = null;
+  if (role === 'host') setItem(LS, 'mf-host', null);
+  if (role === 'guest') setItem(LS, 'mf-guest', null);
+  role = null; S = null; V = null; roomCode = ''; pickFor = ''; shownOver = null;
+  homeMsg = msg || ''; homeErr = !!msg;
+  setNet('');
+  if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+  closeModal();
+  render();
+}
+
+/* ================= rendering ================= */
+function isRoomHost() { return role === 'host'; }
+function amAlive() { return V && V.me >= 0 && V.players[V.me].alive; }
+function myTurn() {
+  if (!V || V.me < 0) return false;
+  if (V.phase === 'roles') return !V.players[V.me].ready;
+  if (V.phase === 'night') return amAlive() && V.myPick == null;
+  if (V.phase === 'vote') return amAlive() && V.myVote == null;
+  return false;
+}
+let spokenN = 0;
+function speak() {
+  if (!V || role !== 'host' || !V.opts.voice || !('speechSynthesis' in window) || V.saidN === spokenN) return;
+  spokenN = V.saidN;
+  try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(V.said); u.rate = .95; speechSynthesis.speak(u); } catch (e) { /* no voice */ }
+}
+function render() {
+  const screen = !role || (role === 'guest' && !V) ? 'home' : V && V.phase === 'lobby' ? 'lobby' : 'game';
+  if (screen !== 'game') document.title = 'Mafia · Game Night';
+  document.body.classList.toggle('day', !!(V && screen === 'game' && ['dawn', 'talk', 'vote', 'voted', 'over'].includes(V.phase)));
+  $('home').hidden = screen !== 'home';
+  $('lobby').hidden = screen !== 'lobby';
+  $('app').hidden = screen !== 'game';
+  if (screen === 'home') renderHome(); else if (screen === 'lobby') renderLobby(); else renderGame();
+}
+function renderNet() {
+  const el = $('net');
+  el.textContent = role === 'host' || role === 'guest' ? `· Room ${roomCode} · ${netText}` : '';
+  el.className = 'net' + (netWarn ? ' warn' : '');
+  $('lNet').textContent = netText || ' ';
+}
+function renderHome() {
+  if (document.activeElement !== $('hName') && !$('hName').value) $('hName').value = myName;
+  $('onlineBox').hidden = !onlineOK;
+  $('onlineNote').hidden = onlineOK;
+  const savedHost = getItem(LS, 'mf-host');
+  $('hReopen').hidden = !(savedHost && savedHost.code && role !== 'guest');
+  if (savedHost && savedHost.code) $('hReopen').textContent = `Reopen your room ${savedHost.code}`;
+  $('hCreate').disabled = $('hJoin').disabled = role === 'guest';
+  const m = $('homeMsg'); m.textContent = homeMsg; m.className = 'msg' + (homeErr ? ' err' : '');
+}
+function settingsHTML(o, edit, n) {
+  const dis = edit ? '' : ' disabled';
+  return `<div class="set-row"><label>Mafia <select class="input" data-opt="mafia"${dis}><option value="0"${!o.mafia ? ' selected' : ''}>Automatic (${autoMafia(n)} for ${n})</option>${[1, 2, 3, 4].map(k => `<option value="${k}"${o.mafia === k ? ' selected' : ''}>${k}</option>`).join('')}</select></label>
+    <label>Talk time <select class="input" data-opt="talk"${dis}>${TALK.map(t => `<option value="${t}"${o.talk === t ? ' selected' : ''}>${t / 60} minute${t === 60 ? '' : 's'}</option>`).join('')}</select></label></div>
+    <div class="set-row"><label>Night time <select class="input" data-opt="night"${dis}>${NIGHT.map(t => `<option value="${t}"${o.night === t ? ' selected' : ''}>${t} seconds</option>`).join('')}</select></label></div>
+    <label class="check"><input type="checkbox" data-opt="doctor"${o.doctor ? ' checked' : ''}${dis}> Doctor 🩺 (saves someone each night)</label>
+    <label class="check"><input type="checkbox" data-opt="detective"${o.detective ? ' checked' : ''}${dis}> Detective 🔎 (checks someone each night)</label>
+    <label class="check"><input type="checkbox" data-opt="reveal"${o.reveal ? ' checked' : ''}${dis}> Show a player's role when they're out</label>
+    <label class="check"><input type="checkbox" data-opt="voice"${o.voice ? ' checked' : ''}${dis}> Host phone reads the announcements aloud</label>`;
+}
+function shareLink() { return location.origin + location.pathname + '#' + roomCode; }
+function renderLobby() {
+  renderNet();
+  $('lCode').textContent = roomCode;
+  $('lLink').textContent = shareLink();
+  $('lCopy').textContent = navigator.share ? 'Share link' : 'Copy link';
+  const host = role === 'host';
+  const n = V.players.length;
+  $('lCount').textContent = `Players (${n})`;
+  $('lPlayers').innerHTML = V.players.map(p => {
+    const tag = p.id === V.hostId ? 'Host' : p.online ? '' : 'Away';
+    const rm = host && p.id !== V.hostId ? `<button class="x" type="button" data-remove="${esc(p.id)}" aria-label="Remove ${esc(p.name)}">Remove</button>` : '';
+    return `<li><span class="dot ${p.online ? '' : 'off'}" aria-hidden="true"></span><span class="nm" dir="auto">${esc(p.name)}${p.id === me ? ' (you)' : ''}</span><span class="note">${tag}</span>${rm}</li>`;
+  }).join('') + (V.waiting.length ? `<li><span class="nm note">Waiting: ${esc(V.waiting.join(', '))}</span></li>` : '');
+  if (!$('lSet').contains(document.activeElement) || !host) $('lSet').innerHTML = settingsHTML(V.opts, host, n);
+  $('lStart').hidden = !host;
+  $('lStart').disabled = n < MIN_PLAYERS;
+  $('lNote').textContent = host ? (n < 5 ? `Best with 5 or more. You have ${n}.` : 'Ready when everyone is here.') : 'Waiting for the host to hand out roles.';
+}
+function renderGame() {
+  if (!V) return;
+  renderNet();
+  if (V.phase !== 'over' && $('sheet').dataset.kind === 'results') closeModal();
+  $('roundNo').textContent = V.phase === 'roles' ? 'Your secret role' : V.phase === 'night' ? `Night ${V.day}` : V.phase === 'over' ? 'Game over' : `Day ${V.day}`;
+  if (['night', 'talk', 'vote'].includes(V.phase)) { localDeadline = Date.now() + V.left; if (!clockIv) clockIv = setInterval(drawClock, 250); }
+  else { clearInterval(clockIv); clockIv = 0; }
+  if (hiddenFor !== V.game + '') { hiddenFor = V.game + ''; cardHidden = true; }
+  renderStage(); renderAct(); renderLog(); speak();
+  document.title = myTurn() ? 'Your move · Mafia' : 'Mafia · Game Night';
+  if (V.phase === 'over' && shownOver !== V.game) { shownOver = V.game; setTimeout(() => { if (V && V.phase === 'over' && $('modal').hidden) openResults(); }, 2500); }
+}
+function drawClock() {
+  const el = $('clock');
+  if (!el || !V || !localDeadline) return;
+  const total = (V.phase === 'night' ? V.opts.night : V.phase === 'talk' ? V.opts.talk : 60) * 1000;
+  const left = Math.max(0, localDeadline - Date.now());
+  el.style.setProperty('--p', Math.min(1, left / total));
+  el.classList.toggle('low', left <= 10000);
+  const s = Math.ceil(left / 1000);
+  el.querySelector('span').textContent = s >= 60 ? Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') : s;
+}
+function roleCard(r, covered) {
+  if (covered) return '<div class="rolecard covered" id="cardShow" role="button" tabindex="0"><div class="ic">🂠</div><div class="nm">Tap to see your role</div><div class="what">Make sure nobody is looking.</div></div>';
+  const R = ROLES[r];
+  const mates = r === 'mafia' ? V.players.filter((p, i) => p.role === 'mafia' && i !== V.me).map(p => p.name) : [];
+  return `<div class="rolecard ${r}"><div class="ic">${R.ic}</div><div class="nm">${R.name}</div><div class="what">${R.what}</div>${mates.length ? `<div class="private mafia">Your partner${mates.length > 1 ? 's' : ''}: <b dir="auto">${esc(mates.join(', '))}</b></div>` : ''}<button class="ghost" type="button" id="cardHide">Hide</button></div>`;
+}
+function grid(opts) {
+  return '<div class="grid">' + V.players.map((p, i) => {
+    const cls = ['pl'];
+    if (!p.alive) cls.push('dead');
+    if (i === V.me) cls.push('me');
+    if (opts.picked === i) cls.push('pick');
+    if (V.role === 'mafia' && p.role === 'mafia' && i !== V.me && p.alive) cls.push('mafia-mate');
+    const can = opts.can && opts.can(i);
+    const tag = opts.tag ? opts.tag(i) : '';
+    const roleTag = p.role && (i !== V.me || !p.alive) ? ROLES[p.role].ic + ' ' + ROLES[p.role].name : '';
+    return `<button class="${cls.join(' ')}" type="button" data-t="${i}"${can ? '' : ' disabled'}>${opts.badge && opts.badge(i) ? `<span class="votes">${opts.badge(i)}</span>` : ''}<span dir="auto">${esc(p.name)}${i === V.me ? ' (you)' : ''}</span><small>${esc(tag || (!p.alive ? 'out' : roleTag) || (p.online ? '' : 'away'))}</small></button>`;
+  }).join('') + '</div>';
+}
+function renderStage() {
+  const el = $('stage');
+  const r = V.role;
+  const clock = '<div class="clock" id="clock"><span></span></div>';
+  let html = '';
+  if (V.phase === 'roles') {
+    html = V.me >= 0 ? roleCard(r, cardHidden) : '<div class="news">Roles are being handed out.</div>';
+    html += grid({ tag: i => V.players[i].ready ? 'ready' : '' });
+  } else if (V.phase === 'night') {
+    if (!amAlive()) html = `<div class="phase-title">Night ${V.day}</div><div class="news">You're out. Watch quietly.</div>${clock}` + grid({});
+    else {
+      const what = r === 'mafia' ? 'Pick someone to get rid of.' : r === 'doctor' ? 'Pick someone to protect tonight.' : r === 'detective' ? 'Pick someone to check.' : 'Tap the player you suspect most.';
+      const can = i => V.players[i].alive && V.myPick == null && !(r === 'mafia' && V.players[i].role === 'mafia') && !(r === 'detective' && i === V.me) && !(r === 'doctor' && i === V.noSave);
+      const badge = r === 'mafia' && V.mafiaPicks ? i => { const n = Object.values(V.mafiaPicks).filter(t => t === i).length; return n ? '🔪'.repeat(n) : ''; } : null;
+      let note = '';
+      if (r === 'detective' && V.checked) { const k = Object.keys(V.checked); if (k.length) note = `<div class="private">${k.map(i => `${esc(V.players[i].name)}: ${V.checked[i] ? '<b style="color:var(--pink)">MAFIA</b>' : 'not mafia'}`).join(' · ')}</div>`; }
+      if (r === 'doctor' && V.noSave >= 0) note = `<div class="private">You can't protect ${esc(V.players[V.noSave].name)} two nights running.</div>`;
+      html = `<div class="phase-title">Night ${V.day}</div><div class="news">${what}</div>${clock}${note}` + grid({ can, picked: V.myPick, badge });
+    }
+  } else if (V.phase === 'dawn' || V.phase === 'voted') {
+    const n = V.news;
+    html = `<div class="phase-title">${V.phase === 'dawn' ? 'Morning ' + V.day : 'The vote'}</div><div class="news ${n.kind === 'dead' || n.kind === 'out' ? 'bad' : 'good'}" dir="auto">${esc(n.text)}</div>${n.role ? `<div class="private">${ROLES[n.role].ic} They were <b>${ROLES[n.role].name}</b>.</div>` : ''}` + grid({ badge: n.tally ? i => { const c = Object.values(n.tally).filter(t => t === i).length; return c ? c + '✋' : ''; } : null });
+  } else if (V.phase === 'talk') {
+    html = `<div class="phase-title">Day ${V.day}</div><div class="news">Talk it over. Who is the mafia?</div>${clock}` + grid({});
+  } else if (V.phase === 'vote') {
+    const can = i => amAlive() && V.players[i].alive && i !== V.me && V.myVote == null;
+    html = `<div class="phase-title">Day ${V.day} · vote</div><div class="news">${amAlive() ? (V.myVote == null ? 'Vote someone out.' : 'Vote cast.') : 'You\'re out. Watch the vote.'}</div>${clock}` + grid({ can, picked: V.myVote, badge: V.tally ? i => { const c = Object.values(V.tally).filter(t => t === i).length; return c ? c + '✋' : ''; } : null, tag: i => V.players[i].voted && V.players[i].alive ? 'voted' : '' });
+  } else if (V.phase === 'over') {
+    html = `<div class="news ${V.winner === 'mafia' ? 'bad' : 'good'}">${V.winner === 'mafia' ? '🔪 The mafia win!' : '🏆 The town wins!'}</div>` + grid({});
+  }
+  el.innerHTML = html;
+  drawClock();
+}
+function renderAct() {
+  const host = isRoomHost();
+  let status = '', sub = '', more = '';
+  if (V.phase === 'roles') {
+    const n = V.players.filter(p => p.ready).length;
+    if (V.me >= 0 && !V.players[V.me].ready) { status = 'Look at your role, then tap Ready.'; sub = 'Don\'t show anyone!'; more = '<div class="actions"><button class="btn primary" type="button" id="aReady">I\'m ready</button></div>'; }
+    else { status = 'Waiting for everyone to be ready…'; sub = `${n} of ${V.players.length} ready.`; }
+  } else if (V.phase === 'night') {
+    status = amAlive() ? (V.myPick == null ? 'Make your night choice.' : 'Done. Wait for morning…') : 'Night time.';
+    sub = 'Everyone uses their phone at night, so nobody can tell who has a power.';
+  } else if (V.phase === 'dawn' || V.phase === 'voted') { status = V.phase === 'dawn' ? 'The town wakes up.' : 'Night falls again soon.'; sub = ''; }
+  else if (V.phase === 'talk') { status = 'Discuss!'; sub = 'Accuse, defend, bluff. The vote starts when the time runs out.'; }
+  else if (V.phase === 'vote') { status = amAlive() ? (V.myVote == null ? 'Tap a player to vote them out, or skip.' : 'Waiting for the other votes…') : 'The town is voting.'; sub = 'Most votes goes out. A tie means nobody does.'; if (amAlive() && V.myVote == null) more = '<div class="actions"><button class="btn" type="button" id="aSkipVote">Don\'t vote anyone out</button></div>'; }
+  else if (V.phase === 'over') { status = V.winner === 'mafia' ? 'The mafia win.' : 'The town wins.'; sub = 'Every role is shown now.'; more = `<div class="actions"><button class="btn" type="button" id="aResults">Results</button>${host ? '<button class="btn primary" type="button" id="aAgain">New roles, play again</button>' : ''}</div>`; }
+  if (host && ['roles', 'night', 'dawn', 'talk', 'vote', 'voted'].includes(V.phase)) {
+    const label = { roles: 'Start the night now', night: 'End the night now', dawn: 'Start talking now', talk: 'Go to the vote now', vote: 'Count the votes now', voted: 'Start the night now' }[V.phase];
+    more += `<div class="actions"><button class="btn" type="button" id="aSkip">${label}</button></div>`;
+  }
+  $('act').classList.toggle('mine', myTurn());
+  $('status').textContent = status;
+  $('sub').textContent = sub;
+  $('actMore').innerHTML = more;
+}
+function renderLog() {
+  const log = V.log || [];
+  $('logLast').textContent = log.length ? log[log.length - 1] : 'What happened';
+  $('logList').innerHTML = log.slice().reverse().map(t => `<li dir="auto">${esc(t)}</li>`).join('');
+  $('logList').setAttribute('start', log.length);
+}
+
+/* ================= modals ================= */
+function openModal(html, kind) { $('sheet').innerHTML = html; $('sheet').dataset.kind = kind || ''; $('modal').hidden = false; const f = $('sheet').querySelector('button, input, select'); if (f && kind !== 'results') f.focus(); }
+function closeModal() { $('modal').hidden = true; $('sheet').innerHTML = ''; $('sheet').dataset.kind = ''; }
+function openRules() {
+  openModal(`<h2>How to <span>play</span></h2>
+  <p class="lede">A few of you are secretly the mafia. Everyone else is the town. Sit together and talk; your phones run the game.</p>
+  <ul class="rules">
+    <li><b>Roles.</b> Mafia 🔪 know each other. The Doctor 🩺 protects one person each night (not the same one two nights running). The Detective 🔎 checks one person each night and learns if they're mafia. Citizens 🙂 have no power, only their wits.</li>
+    <li><b>Night.</b> Everyone looks at their phone. The mafia pick someone to get rid of, the doctor picks someone to save, the detective picks someone to check. Citizens tap a suspect too, so nobody can tell who's doing what.</li>
+    <li><b>Morning.</b> The phones announce who died, or that the doctor saved them.</li>
+    <li><b>Day.</b> Talk it over, then everyone still in votes. Most votes goes out. A tie, or most people voting to skip, means nobody goes.</li>
+    <li><b>Winning.</b> The town wins when every mafia member is out. The mafia win when there are as many of them as everyone else.</li>
+    <li><b>Out?</b> Stay quiet. You'll see everyone's role from now on.</li>
+  </ul>
+  <div class="sheet-actions"><button class="btn primary" type="button" data-close>Got it</button></div>`);
+}
+function openResults() {
+  if (!V || V.phase !== 'over') return;
+  const host = isRoomHost();
+  const btns = host ? '<button class="btn" type="button" data-close>Look at the town</button><button class="btn" type="button" id="mLobby">Back to lobby</button><button class="btn primary" type="button" id="mAgain">Play again</button>' : '<button class="btn primary" type="button" data-close>Close</button>';
+  openModal(`<h2>${V.winner === 'mafia' ? 'The <span style="color:var(--pink)">mafia</span> win' : 'The <span>town</span> wins'}</h2>
+    <p class="lede">Here's who was who.</p>
+    <ol class="order">${V.players.map((p, i) => `<li class="${i === V.me ? 'me-row' : ''}"><span class="pl" style="all:unset;font-size:22px">${ROLES[p.role].ic}</span><span class="nm" dir="auto">${esc(p.name)}<small style="display:block;color:var(--muted);font-weight:600;font-size:11px">${ROLES[p.role].name}${p.alive ? '' : ' · out'}</small></span><span class="pts">${p.wins}<small>wins</small></span></li>`).join('')}</ol>
+    <div class="sheet-actions">${btns}</div>`, 'results');
+}
+function openLeave() {
+  const msg = role === 'host' ? 'This closes the room for everyone in it.' : 'You can rejoin with the same code and name.';
+  openModal(`<h2>${role === 'host' ? 'Close the <span>room</span>?' : 'Leave the <span>room</span>?'}</h2><p class="lede">${msg}</p>
+    <div class="sheet-actions"><button class="btn" type="button" data-close>Stay</button><button class="btn primary" type="button" id="mLeave">${role === 'host' ? 'Close room' : 'Leave'}</button></div>`);
+}
+
+/* ================= starting things ================= */
+function readName() {
+  const v = ($('hName').value || '').trim().slice(0, 14);
+  if (!v) { homeMsg = 'Type your name first.'; homeErr = true; renderHome(); $('hName').focus(); return false; }
+  myName = v; setItem(LS, 'mf-name', v);
+  return true;
+}
+function createRoom() {
+  if (!readName()) return;
+  if (waitNet(createRoom)) return;
+  if (!netReady()) { homeMsg = "Couldn't load the connection tools. Check your internet and reload."; homeErr = true; renderHome(); return; }
+  role = 'host'; roomCode = (window.GN && GN.code()) || newCode(); hostSess = rid(); shownOver = null;
+  S = baseState('room', roomOpts);
+  S.players.push(newPlayer(me, myName));
+  history.replaceState(null, '', '#' + roomCode);
+  openHostPeer(); startHostRelay();
+  changed();
+}
+function reopenRoom() {
+  const g = getItem(LS, 'mf-host');
+  if (!g || !g.S) return;
+  if (!readName()) return;
+  if (waitNet(reopenRoom)) return;
+  if (!netReady()) { homeMsg = "Couldn't load the connection tools. Check your internet and reload."; homeErr = true; renderHome(); return; }
+  role = 'host'; roomCode = g.code; hostSess = rid(); S = g.S;
+  const hp = S.players.find(p => p.id === S.hostId) || S.players[0];
+  if (hp) { hp.id = me; hp.name = myName; }
+  S.hostId = me; shownOver = null;
+  if (['night', 'talk', 'vote'].includes(S.phase)) S.deadline = Math.max(S.deadline, Date.now() + 20000);
+  history.replaceState(null, '', '#' + roomCode);
+  openHostPeer(); startHostRelay();
+  normalizeHost();
+  changed();
+}
+function joinFromForm() {
+  if (!readName()) return;
+  const code = ($('hCode').value || '').toUpperCase().replace(/[^A-Z]/g, '');
+  if (code.length !== 4) { homeMsg = 'Room codes are 4 letters.'; homeErr = true; renderHome(); return; }
+  if (waitNet(joinFromForm)) return;
+  if (!netReady()) { homeMsg = "Couldn't load the connection tools. Check your internet and reload."; homeErr = true; renderHome(); return; }
+  history.replaceState(null, '', '#' + code);
+  pickFor = ''; shownOver = null;
+  joinRoom(code);
+}
+
+/* ================= events ================= */
+$('hCreate').addEventListener('click', createRoom);
+$('hReopen').addEventListener('click', reopenRoom);
+$('joinForm').addEventListener('submit', e => { e.preventDefault(); joinFromForm(); });
+$('hRules').addEventListener('click', openRules);
+$('hName').addEventListener('input', () => { if (homeErr) { homeMsg = ''; homeErr = false; $('homeMsg').textContent = ''; } });
+$('lSet').addEventListener('change', e => {
+  const s = e.target.closest('[data-opt]'); if (!s || role !== 'host') return;
+  const o = fixOpts(V.opts); const k = s.dataset.opt;
+  o[k] = s.type === 'checkbox' ? s.checked : +s.value;
+  roomOpts = o; setItem(LS, 'mf-opts', o); act('settings', o);
+});
+$('lStart').addEventListener('click', () => act('start'));
+$('lPlayers').addEventListener('click', e => { const b = e.target.closest('[data-remove]'); if (b) act('remove', { id: b.dataset.remove }); });
+$('lRules').addEventListener('click', openRules);
+$('lLeave').addEventListener('click', openLeave);
+$('lCopy').addEventListener('click', () => {
+  const link = shareLink(), msg = $('lCopyMsg');
+  const done = t => { msg.textContent = t; setTimeout(() => { msg.textContent = ''; }, 2500); };
+  if (navigator.share) { navigator.share({ title: 'Mafia', text: `Join my Mafia room. Code: ${roomCode}`, url: link }).catch(() => {}); return; }
+  const pickText = () => { const r = document.createRange(); r.selectNodeContents($('lLink')); const s = getSelection(); s.removeAllRanges(); s.addRange(r); done('Link selected. Copy it from here.'); };
+  try { navigator.clipboard.writeText(link).then(() => done('Link copied. Send it to your friends.'), pickText); } catch (e) { pickText(); }
+});
+$('stage').addEventListener('click', e => {
+  if (e.target.closest('#cardShow')) { cardHidden = false; renderStage(); return; }
+  if (e.target.closest('#cardHide')) { cardHidden = true; renderStage(); return; }
+  const b = e.target.closest('[data-t]');
+  if (!b || b.disabled || !V) return;
+  const t = +b.dataset.t;
+  if (V.phase === 'night') { $('stage').querySelectorAll('[data-t]').forEach(x => { x.disabled = true; }); b.classList.add('pick'); act('night', { t }); }
+  else if (V.phase === 'vote') openModal(`<h2>Vote out <span dir="auto">${esc(V.players[t].name)}</span>?</h2><p class="lede">You can't change your vote after this.</p><div class="sheet-actions"><button class="btn" type="button" data-close>Not yet</button><button class="btn primary" type="button" id="mVote" data-t="${t}">Vote</button></div>`);
+});
+$('actMore').addEventListener('click', e => {
+  if (e.target.closest('#aReady')) { act('ready'); cardHidden = true; }
+  else if (e.target.closest('#aSkip')) act('skip');
+  else if (e.target.closest('#aSkipVote')) act('vote', { t: -1 });
+  else if (e.target.closest('#aAgain')) { closeModal(); act('again'); }
+  else if (e.target.closest('#aResults')) openResults();
+});
+$('btnRules').addEventListener('click', openRules);
+$('btnRole').addEventListener('click', () => { if (!V || !V.role) return; openModal(roleCard(V.role, false).replace('<button class="ghost" type="button" id="cardHide">Hide</button>', '') + '<div class="sheet-actions" style="margin-top:12px"><button class="btn primary" type="button" data-close>Hide it</button></div>'); });
+$('btnLeave').addEventListener('click', openLeave);
+$('btnMenu').addEventListener('click', () => {
+  openModal(`<h2>Menu</h2><div class="menu-list">
+      <button class="btn" type="button" id="mmRole">My role</button>
+      <button class="btn" type="button" id="mmRules">Rules</button>
+      ${V && V.phase === 'over' ? '<button class="btn" type="button" id="mmResults">Results</button>' : ''}
+      <button class="btn" type="button" id="mmLeave">${role === 'host' ? 'Close room' : 'Leave room'}</button>
+    </div><div class="sheet-actions"><button class="btn primary" type="button" data-close>Back to the game</button></div>`);
+});
+$('modal').addEventListener('click', e => {
+  if (e.target === $('modal') || e.target.closest('[data-close]')) closeModal();
+  else if (e.target.closest('#mVote')) { const t = +e.target.closest('#mVote').dataset.t; closeModal(); act('vote', { t }); }
+  else if (e.target.closest('#mmRole')) { closeModal(); $('btnRole').click(); }
+  else if (e.target.closest('#mmRules')) openRules();
+  else if (e.target.closest('#mmResults')) openResults();
+  else if (e.target.closest('#mmLeave')) openLeave();
+  else if (e.target.closest('#mAgain')) { closeModal(); act('again'); }
+  else if (e.target.closest('#mLobby')) { closeModal(); act('lobby'); }
+  else if (e.target.closest('#mLeave')) { closeModal(); leave(); }
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('modal').hidden) closeModal(); });
+window.addEventListener('pagehide', () => { if (role === 'guest' && hostConn && hostConn.open) { try { hostConn.send({ t: 'away' }); } catch (e) { /* skip */ } } });
+window.addEventListener('beforeunload', e => { if (role === 'host' && conns.size && !window.GN_LEAVING) { e.preventDefault(); e.returnValue = ''; } });
+
+/* ================= boot ================= */
+(function boot() {
+  const hashCode = (location.hash || '').replace('#', '').toUpperCase().replace(/[^A-Z]/g, '');
+  if (hashCode.length === 4) $('hCode').value = hashCode;
+  const savedGuest = getItem(LS, 'mf-guest');
+  const savedHost = getItem(LS, 'mf-host');
+  render();
+  if (!onlineOK) return;
+  NET.then(() => {
+    if (role) return;
+    if (window.GN && GN.code()) { $('hName').value = GN.name(); if (GN.isHost()) createRoom(); else { $('hCode').value = GN.code(); joinFromForm(); } return; }
+    if (myName && savedHost && savedHost.code && hashCode === savedHost.code && netReady()) { reopenRoom(); return; }
+    if (myName && savedGuest && savedGuest.code && (!hashCode || hashCode === savedGuest.code) && netReady()) { joinRoom(savedGuest.code); return; }
+    if (hashCode.length === 4) { homeMsg = myName ? `Tap Join room to join room ${hashCode}.` : `Type your name, then tap Join room to join room ${hashCode}.`; renderHome(); }
+  });
+})();
+})();
+</script>
+
+</html>
